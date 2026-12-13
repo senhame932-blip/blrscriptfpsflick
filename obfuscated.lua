@@ -1,4 +1,4 @@
--- BLR — Вкладки + Много Визуалов
+-- BLR v4 — Тумблеры с биндами (нажал = включил/выключил)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
