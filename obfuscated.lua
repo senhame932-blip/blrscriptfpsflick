@@ -1,4 +1,4 @@
--- BLR FPS Flick — Full Code (All Visuals + Shahed Drones + AutoShoot + Minimize)
+-- BLR FPS Flick — Full Code + Aimbot Visibility Mode
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -15,8 +15,8 @@ if not pg then return end
 -- ===== КОНФИГ =====
 local CONFIG = {
     AimSmooth = 0.25, AimDist = 500, AimFOV = 90, AimPart = "Head",
-    ShahedCount = 10,
-    ShahedHeight = 65, -- 60-80 studs, в небе, но не над головами
+    ShahedCount = 10, ShahedHeight = 65,
+    AimMode = "Always",
 }
 local state = {
     Aimbot = false, AutoShoot = false,
@@ -33,7 +33,7 @@ pcall(function() sg.Parent = CoreGui end)
 if not sg.Parent then sg.Parent = pg end
 
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 380, 0, 460); main.Position = UDim2.new(0.5, -190, 0.5, -230)
+main.Size = UDim2.new(0, 380, 0, 480); main.Position = UDim2.new(0.5, -190, 0.5, -240)
 main.BackgroundColor3 = Color3.fromRGB(16, 16, 20); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true; main.Parent = sg
 Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
@@ -123,6 +123,45 @@ end
 makeToggle(pageFight, "Aimbot", 1, function(on) state.Aimbot = on end)
 makeToggle(pageFight, "AutoShoot", 2, function(on) state.AutoShoot = on end)
 
+-- НАСТРОЙКА РЕЖИМА АИМБОТА
+local modeFrame = Instance.new("Frame", pageFight)
+modeFrame.Size = UDim2.new(1, -8, 0, 80); modeFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 32); modeFrame.BorderSizePixel = 0; modeFrame.LayoutOrder = 3
+Instance.new("UICorner", modeFrame).CornerRadius = UDim.new(0, 6)
+
+local modeTitle = Instance.new("TextLabel", modeFrame)
+modeTitle.Size = UDim2.new(1, -20, 0, 18); modeTitle.Position = UDim2.new(0, 10, 0, 4)
+modeTitle.BackgroundTransparency = 1; modeTitle.Text = "Aimbot Mode"; modeTitle.TextColor3 = Color3.fromRGB(220, 220, 225); modeTitle.Font = Enum.Font.Gotham; modeTitle.TextSize = 12; modeTitle.TextXAlignment = Enum.TextXAlignment.Left
+
+local btnAlways = Instance.new("TextButton", modeFrame)
+btnAlways.Size = UDim2.new(0.5, -14, 0, 24); btnAlways.Position = UDim2.new(0, 10, 0, 28)
+btnAlways.BackgroundColor3 = Color3.fromRGB(80, 180, 100); btnAlways.Text = "Always"; btnAlways.TextColor3 = Color3.fromRGB(255, 255, 255); btnAlways.Font = Enum.Font.GothamMedium; btnAlways.TextSize = 11
+Instance.new("UICorner", btnAlways).CornerRadius = UDim.new(0, 4)
+
+local btnVisible = Instance.new("TextButton", modeFrame)
+btnVisible.Size = UDim2.new(0.5, -14, 0, 24); btnVisible.Position = UDim2.new(0.5, 4, 0, 28)
+btnVisible.BackgroundColor3 = Color3.fromRGB(50, 50, 65); btnVisible.Text = "Visible"; btnVisible.TextColor3 = Color3.fromRGB(255, 255, 255); btnVisible.Font = Enum.Font.GothamMedium; btnVisible.TextSize = 11
+Instance.new("UICorner", btnVisible).CornerRadius = UDim.new(0, 4)
+
+local function updateModeButtons()
+    if CONFIG.AimMode == "Always" then
+        btnAlways.BackgroundColor3 = Color3.fromRGB(80, 180, 100)
+        btnVisible.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+    else
+        btnAlways.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+        btnVisible.BackgroundColor3 = Color3.fromRGB(80, 180, 100)
+    end
+end
+
+btnAlways.MouseButton1Click:Connect(function()
+    CONFIG.AimMode = "Always"
+    updateModeButtons()
+end)
+
+btnVisible.MouseButton1Click:Connect(function()
+    CONFIG.AimMode = "Visible"
+    updateModeButtons()
+end)
+
 -- ===== НАПОЛНЕНИЕ VISUALS =====
 makeToggle(pageVis, "Glass Arms", 1, function(on) state.Glass = on end)
 makeToggle(pageVis, "Skybox", 2, function(on) state.Sky = on end)
@@ -146,20 +185,34 @@ local function getBestPart(char)
     return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
 end
 
+-- ПРОВЕРКА ВИДИМОСТИ (стенка)
+local function isVisible(targetPart)
+    local origin = camera.CFrame.Position
+    local direction = targetPart.Position - origin
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = {player.Character, targetPart.Parent, camera}
+    local result = workspace:Raycast(origin, direction, params)
+    return result == nil or result.Instance == targetPart
+end
+
 -- АИМБОТ + AUTO SHOOT
 local currentTarget = nil
 RunService.RenderStepped:Connect(function()
     if not (state.Aimbot or state.AutoShoot) then return end
     local origin = camera.CFrame.Position; local look = camera.CFrame.LookVector
     local best, score = nil, math.huge
+
     if currentTarget and isAlive(currentTarget.Character) then
         local p = getBestPart(currentTarget.Character)
         if p then
             local vec = p.Position - origin; local dist = vec.Magnitude
             local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
-            if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV then best = p end
+            local okVis = (CONFIG.AimMode == "Always") or isVisible(p)
+            if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and okVis then best = p end
         end
     end
+
     if not best then
         for _, o in ipairs(Players:GetPlayers()) do
             if o ~= player and isAlive(o.Character) then
@@ -167,13 +220,15 @@ RunService.RenderStepped:Connect(function()
                 if p then
                     local vec = p.Position - origin; local dist = vec.Magnitude
                     local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
-                    if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and dist < score then
+                    local okVis = (CONFIG.AimMode == "Always") or isVisible(p)
+                    if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and okVis and dist < score then
                         best = p; currentTarget = o; score = dist
                     end
                 end
             end
         end
     end
+
     if best then
         if state.Aimbot then
             local cf = camera.CFrame
@@ -193,7 +248,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- GLOW (Highlight)
+-- GLOW
 RunService.RenderStepped:Connect(function()
     for _, o in ipairs(Players:GetPlayers()) do
         if o ~= player and isAlive(o.Character) then
@@ -252,7 +307,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- ESP (Drawing) + FOV
+-- ESP + FOV
 local drawings = {}
 local hasDrawing = pcall(function() return Drawing.new("Circle") end)
 if hasDrawing then
@@ -334,81 +389,39 @@ spawn(function()
     end
 end)
 
--- ===== SHAHED (дрон-шахед, не моделька игрока) =====
+-- ===== SHAHED =====
 local shahedModels = {}
 local function createShaheds()
     if #shahedModels > 0 then return end
     for i = 1, CONFIG.ShahedCount do
-        local model = Instance.new("Model")
-        model.Name = "BLR_Shahed_" .. i
-
-        -- Корпус (клин)
-        local body = Instance.new("WedgePart")
-        body.Name = "Body"
-        body.Size = Vector3.new(1.2, 0.6, 4)
-        body.Anchored = true
-        body.CanCollide = false
-        body.Material = Enum.Material.Metal
-        body.Color = Color3.fromRGB(70, 70, 75)
-        body.Parent = model
-
-        -- Крылья (два треугольника)
-        local wingL = Instance.new("WedgePart")
-        wingL.Name = "WingL"
-        wingL.Size = Vector3.new(5, 0.2, 1.2)
-        wingL.Anchored = true
-        wingL.CanCollide = false
-        wingL.Material = Enum.Material.Metal
-        wingL.Color = Color3.fromRGB(60, 60, 65)
-        wingL.Parent = model
-
-        local wingR = wingL:Clone()
-        wingR.Name = "WingR"
-        wingR.Parent = model
-
-        -- Хвост
-        local tail = Instance.new("Part")
-        tail.Name = "Tail"
-        tail.Size = Vector3.new(0.4, 0.8, 1.5)
-        tail.Anchored = true
-        tail.CanCollide = false
-        tail.Material = Enum.Material.Metal
-        tail.Color = Color3.fromRGB(50, 50, 55)
-        tail.Parent = model
-
-        -- Красное свечение
+        local model = Instance.new("Model"); model.Name = "BLR_Shahed_" .. i
+        local body = Instance.new("WedgePart"); body.Name = "Body"
+        body.Size = Vector3.new(1.2, 0.6, 4); body.Anchored = true; body.CanCollide = false
+        body.Material = Enum.Material.Metal; body.Color = Color3.fromRGB(70, 70, 75); body.Parent = model
+        local wingL = Instance.new("WedgePart"); wingL.Name = "WingL"
+        wingL.Size = Vector3.new(5, 0.2, 1.2); wingL.Anchored = true; wingL.CanCollide = false
+        wingL.Material = Enum.Material.Metal; wingL.Color = Color3.fromRGB(60, 60, 65); wingL.Parent = model
+        local wingR = wingL:Clone(); wingR.Name = "WingR"; wingR.Parent = model
+        local tail = Instance.new("Part"); tail.Name = "Tail"
+        tail.Size = Vector3.new(0.4, 0.8, 1.5); tail.Anchored = true; tail.CanCollide = false
+        tail.Material = Enum.Material.Metal; tail.Color = Color3.fromRGB(50, 50, 55); tail.Parent = model
         local glow = Instance.new("Highlight", model)
-        glow.FillColor = Color3.fromRGB(255, 30, 30)
-        glow.OutlineColor = Color3.fromRGB(255, 0, 0)
-        glow.FillTransparency = 0.55
-
-        -- Красный неоновый след
-        local trailAttach = Instance.new("Attachment")
-        trailAttach.Position = Vector3.new(0, 0, -2)
-        trailAttach.Parent = body
-        local trail = Instance.new("Trail")
-        trail.Attachment0 = trailAttach
+        glow.FillColor = Color3.fromRGB(255, 30, 30); glow.OutlineColor = Color3.fromRGB(255, 0, 0); glow.FillTransparency = 0.55
+        local trailAttach = Instance.new("Attachment"); trailAttach.Position = Vector3.new(0, 0, -2); trailAttach.Parent = body
+        local trail = Instance.new("Trail"); trail.Attachment0 = trailAttach
         trail.Color = ColorSequence.new(Color3.fromRGB(255, 0, 0), Color3.fromRGB(255, 80, 0))
-        trail.Lifetime = 0.6
-        trail.MinLength = 0
-        trail.Transparency = NumberSequence.new(0.2, 1)
-        trail.Parent = body
-
-        model.PrimaryPart = body
-        model.Parent = workspace
+        trail.Lifetime = 0.6; trail.MinLength = 0; trail.Transparency = NumberSequence.new(0.2, 1); trail.Parent = body
+        model.PrimaryPart = body; model.Parent = workspace
         table.insert(shahedModels, model)
     end
 end
-
 local function removeShaheds()
     for _, m in ipairs(shahedModels) do m:Destroy() end
     shahedModels = {}
 end
-
 RunService.RenderStepped:Connect(function()
     if state.Shahed and #shahedModels == 0 then createShaheds()
     elseif not state.Shahed and #shahedModels > 0 then removeShaheds() end
-
     if state.Shahed then
         local t = tick()
         for i, model in ipairs(shahedModels) do
@@ -417,13 +430,11 @@ RunService.RenderStepped:Connect(function()
             local wingR = model:FindFirstChild("WingR")
             local tail = model:FindFirstChild("Tail")
             if body then
-                local offset = i * 36
-                local radius = 140
+                local offset = i * 36; local radius = 140
                 local x = math.sin(t * 0.25 + offset) * radius
                 local z = math.cos(t * 0.25 + offset) * radius
                 local y = CONFIG.ShahedHeight + math.sin(t * 0.6 + offset) * 4
                 local cf = CFrame.new(x, y, z) * CFrame.Angles(math.rad(90), math.rad(180), 0)
-
                 body.CFrame = cf
                 if wingL then wingL.CFrame = cf * CFrame.new(-2.5, 0, 0) * CFrame.Angles(0, 0, math.rad(20)) end
                 if wingR then wingR.CFrame = cf * CFrame.new(2.5, 0, 0) * CFrame.Angles(0, 0, math.rad(-20)) end
