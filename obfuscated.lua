@@ -1,4 +1,4 @@
--- BLR FPS Flick — Full Code + Aimbot Visibility Mode
+-- BLR FPS Flick — Full Code (TP Sheriff Gun Fix + All Features)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -15,8 +15,9 @@ if not pg then return end
 -- ===== КОНФИГ =====
 local CONFIG = {
     AimSmooth = 0.25, AimDist = 500, AimFOV = 90, AimPart = "Head",
-    ShahedCount = 10, ShahedHeight = 65,
+    ShahedCount = 10, ShahedHeight = 60,
     AimMode = "Always",
+    TPSearchRadius = 500,
 }
 local state = {
     Aimbot = false, AutoShoot = false,
@@ -93,6 +94,7 @@ end
 
 local pageFight, _ = createPage("Fight", 1)
 local pageVis, _ = createPage("Visuals", 2)
+local pageMove, _ = createPage("Movement", 3)
 pages["Fight"].Visible = true
 
 local function makeToggle(parent, text, order, callback)
@@ -123,7 +125,7 @@ end
 makeToggle(pageFight, "Aimbot", 1, function(on) state.Aimbot = on end)
 makeToggle(pageFight, "AutoShoot", 2, function(on) state.AutoShoot = on end)
 
--- НАСТРОЙКА РЕЖИМА АИМБОТА
+-- Aimbot Mode
 local modeFrame = Instance.new("Frame", pageFight)
 modeFrame.Size = UDim2.new(1, -8, 0, 80); modeFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 32); modeFrame.BorderSizePixel = 0; modeFrame.LayoutOrder = 3
 Instance.new("UICorner", modeFrame).CornerRadius = UDim.new(0, 6)
@@ -152,15 +154,8 @@ local function updateModeButtons()
     end
 end
 
-btnAlways.MouseButton1Click:Connect(function()
-    CONFIG.AimMode = "Always"
-    updateModeButtons()
-end)
-
-btnVisible.MouseButton1Click:Connect(function()
-    CONFIG.AimMode = "Visible"
-    updateModeButtons()
-end)
+btnAlways.MouseButton1Click:Connect(function() CONFIG.AimMode = "Always"; updateModeButtons() end)
+btnVisible.MouseButton1Click:Connect(function() CONFIG.AimMode = "Visible"; updateModeButtons() end)
 
 -- ===== НАПОЛНЕНИЕ VISUALS =====
 makeToggle(pageVis, "Glass Arms", 1, function(on) state.Glass = on end)
@@ -176,6 +171,63 @@ makeToggle(pageVis, "Skeleton", 10, function(on) state.ESPSkeleton = on end)
 makeToggle(pageVis, "FOV Circle", 11, function(on) state.FOV = on end)
 makeToggle(pageVis, "Shahed (10 в небе)", 12, function(on) state.Shahed = on end)
 
+-- ===== КНОПКА TP TO SHERIFF GUN (ИСПРАВЛЕНО) =====
+local tpBtn = Instance.new("TextButton", pageMove)
+tpBtn.Size = UDim2.new(1, -8, 0, 36); tpBtn.BackgroundColor3 = Color3.fromRGB(180, 80, 80)
+tpBtn.Text = "TP to Sheriff Gun"; tpBtn.TextColor3 = Color3.fromRGB(255, 255, 255); tpBtn.Font = Enum.Font.GothamMedium; tpBtn.TextSize = 12
+tpBtn.LayoutOrder = 1
+Instance.new("UICorner", tpBtn).CornerRadius = UDim.new(0, 6)
+
+local function teleportToSheriffGun()
+    local char = player.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    local savedCF = hrp.CFrame
+    local origin = savedCF.Position
+    local bestGun, bestDist = nil, math.huge
+
+    local aliveChars = {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Character then aliveChars[plr.Character] = true end
+    end
+
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") or obj:IsA("Tool") then
+            local n = obj.Name:lower()
+            if n:find("gun") or n:find("pistol") or n:find("revolver") or n:find("rifle") or n:find("shotgun") then
+                local isHeld = false
+                local parent = obj.Parent
+                while parent do
+                    if aliveChars[parent] then isHeld = true; break end
+                    if parent:IsA("Tool") and parent.Parent and aliveChars[parent.Parent] then isHeld = true; break end
+                    parent = parent.Parent
+                end
+                if not isHeld then
+                    local pos
+                    if obj:IsA("BasePart") then pos = obj.Position
+                    elseif obj:IsA("Tool") and obj:FindFirstChildWhichIsA("BasePart") then pos = obj:FindFirstChildWhichIsA("BasePart").Position end
+                    if pos then
+                        local dist = (pos - origin).Magnitude
+                        if dist <= CONFIG.TPSearchRadius and dist < bestDist then
+                            bestGun = pos; bestDist = dist
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if not bestGun then return end
+
+    hrp.CFrame = CFrame.new(bestGun + Vector3.new(0, 5, 0))
+    task.wait(0.3)
+    hrp.CFrame = savedCF
+end
+
+tpBtn.MouseButton1Click:Connect(function() teleportToSheriffGun() end)
+
 -- ===== ЛОГИКА =====
 local function isAlive(c) return c and c:FindFirstChild("Humanoid") and c.Humanoid.Health > 0 end
 local function getBestPart(char)
@@ -185,7 +237,6 @@ local function getBestPart(char)
     return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
 end
 
--- ПРОВЕРКА ВИДИМОСТИ (стенка)
 local function isVisible(targetPart)
     local origin = camera.CFrame.Position
     local direction = targetPart.Position - origin
@@ -196,7 +247,6 @@ local function isVisible(targetPart)
     return result == nil or result.Instance == targetPart
 end
 
--- АИМБОТ + AUTO SHOOT
 local currentTarget = nil
 RunService.RenderStepped:Connect(function()
     if not (state.Aimbot or state.AutoShoot) then return end
@@ -389,7 +439,7 @@ spawn(function()
     end
 end)
 
--- ===== SHAHED =====
+-- SHAHED
 local shahedModels = {}
 local function createShaheds()
     if #shahedModels > 0 then return end
@@ -424,6 +474,12 @@ RunService.RenderStepped:Connect(function()
     elseif not state.Shahed and #shahedModels > 0 then removeShaheds() end
     if state.Shahed then
         local t = tick()
+        local char = player.Character
+        local baseY = 0
+        if char then
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp then baseY = hrp.Position.Y end
+        end
         for i, model in ipairs(shahedModels) do
             local body = model:FindFirstChild("Body")
             local wingL = model:FindFirstChild("WingL")
@@ -433,7 +489,7 @@ RunService.RenderStepped:Connect(function()
                 local offset = i * 36; local radius = 140
                 local x = math.sin(t * 0.25 + offset) * radius
                 local z = math.cos(t * 0.25 + offset) * radius
-                local y = CONFIG.ShahedHeight + math.sin(t * 0.6 + offset) * 4
+                local y = baseY + CONFIG.ShahedHeight + math.sin(t * 0.6 + offset) * 4
                 local cf = CFrame.new(x, y, z) * CFrame.Angles(math.rad(90), math.rad(180), 0)
                 body.CFrame = cf
                 if wingL then wingL.CFrame = cf * CFrame.new(-2.5, 0, 0) * CFrame.Angles(0, 0, math.rad(20)) end
