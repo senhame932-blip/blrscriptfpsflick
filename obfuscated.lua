@@ -1,404 +1,347 @@
--- BLR v4 — Тумблеры с биндами (нажал = включил/выключил)
+-- BLR FPS Flick — Full Code + Minimize + AutoShoot + Shahed
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Lighting = game:GetService("Lighting")
 local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+local CoreGui = game:GetService("CoreGui")
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
 local pg = player:FindFirstChildOfClass("PlayerGui") or player:WaitForChild("PlayerGui", 10)
 if not pg then return end
 
+-- ===== КОНФИГ =====
 local CONFIG = {
-	AimSmooth = 0.25, AimDist = 500, AimFOV = 90, AimPart = "Head",
-	TrigPart = "Head", TrigFOV = 5,
+    AimSmooth = 0.25,
+    AimDist = 500,
+    AimFOV = 90,
+    AimPart = "Head",
+    ShahedCount = 10,
+}
+local state = {
+    Aimbot = false,
+    AutoShoot = false,
+    Shahed = false,
 }
 
--- ===== ГЛАВНЫЙ GUI =====
+-- ===== GUI =====
 local sg = Instance.new("ScreenGui")
-sg.Name = "BLRGui"; sg.ResetOnSpawn = false; sg.IgnoreGuiInset = true; sg.DisplayOrder = 2147483647; sg.Parent = pg
+sg.Name = "BLRGui"
+sg.ResetOnSpawn = false
+sg.IgnoreGuiInset = true
+sg.DisplayOrder = 2147483647
+pcall(function() sg.Parent = CoreGui end)
+if not sg.Parent then sg.Parent = pg end
 
+-- Главное окно
 local main = Instance.new("Frame")
-main.Size = UDim2.new(0, 360, 0, 440); main.Position = UDim2.new(0, 24, 0.5, -220)
-main.BackgroundColor3 = Color3.fromRGB(16, 16, 20); main.BorderSizePixel = 0; main.Active = true; main.Draggable = true; main.Parent = sg
-Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
-local ms = Instance.new("UIStroke", main); ms.Color = Color3.fromRGB(60, 60, 75); ms.Transparency = 0.4
+main.Size = UDim2.new(0, 360, 0, 420)
+main.Position = UDim2.new(0.5, -180, 0.5, -210)
+main.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = sg
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 
-local titleBar = Instance.new("Frame", main)
-titleBar.Size = UDim2.new(1, 0, 0, 44); titleBar.BackgroundTransparency = 1
+local topBar = Instance.new("Frame", main)
+topBar.Size = UDim2.new(1, 0, 0, 38)
+topBar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+topBar.BorderSizePixel = 0
+Instance.new("UICorner", topBar).CornerRadius = UDim.new(0, 10)
+local fixTop = Instance.new("Frame", topBar)
+fixTop.Size = UDim2.new(1, 0, 0, 19)
+fixTop.Position = UDim2.new(0, 0, 1, -19)
+fixTop.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+fixTop.BorderSizePixel = 0
 
-local title = Instance.new("TextLabel", titleBar)
-title.Size = UDim2.new(0, 150, 1, 0); title.Position = UDim2.new(0, 16, 0, 0)
-title.BackgroundTransparency = 1; title.Text = "BLR"; title.TextColor3 = Color3.fromRGB(255, 255, 255)
-title.Font = Enum.Font.GothamBold; title.TextSize = 16; title.TextXAlignment = Enum.TextXAlignment.Left
+local title = Instance.new("TextLabel", topBar)
+title.Size = UDim2.new(1, -80, 1, 0)
+title.Position = UDim2.new(0, 14, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "BLR | Flick"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
 
-local tabBar = Instance.new("Frame", titleBar)
-tabBar.Size = UDim2.new(0, 150, 0, 30); tabBar.Position = UDim2.new(1, -166, 0.5, -15)
-tabBar.BackgroundColor3 = Color3.fromRGB(26, 26, 34); tabBar.BorderSizePixel = 0
-Instance.new("UICorner", tabBar).CornerRadius = UDim.new(0, 6)
+-- Кнопка свернуть
+local minimizeBtn = Instance.new("TextButton", topBar)
+minimizeBtn.Size = UDim2.new(0, 26, 0, 26)
+minimizeBtn.Position = UDim2.new(1, -60, 0, 6)
+minimizeBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+minimizeBtn.Text = "—"
+minimizeBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
+minimizeBtn.Font = Enum.Font.GothamBold
+minimizeBtn.TextSize = 14
+Instance.new("UICorner", minimizeBtn).CornerRadius = UDim.new(0, 5)
 
-local tabInd = Instance.new("Frame", tabBar)
-tabInd.Size = UDim2.new(0.5, -4, 1, -4); tabInd.Position = UDim2.new(0, 2, 0, 2)
-tabInd.BackgroundColor3 = Color3.fromRGB(40, 40, 55); tabInd.BorderSizePixel = 0
-Instance.new("UICorner", tabInd).CornerRadius = UDim.new(0, 4)
+-- Кнопка закрыть
+local closeBtn = Instance.new("TextButton", topBar)
+closeBtn.Size = UDim2.new(0, 26, 0, 26)
+closeBtn.Position = UDim2.new(1, -30, 0, 6)
+closeBtn.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 5)
+closeBtn.MouseButton1Click:Connect(function() main.Visible = false end)
 
-local btnFight = Instance.new("TextButton", tabBar)
-btnFight.Size = UDim2.new(0.5, 0, 1, 0); btnFight.BackgroundTransparency = 1; btnFight.Text = "Fight"
-btnFight.TextColor3 = Color3.fromRGB(255, 255, 255); btnFight.Font = Enum.Font.GothamMedium; btnFight.TextSize = 13; btnFight.ZIndex = 2
+-- Плавающая кнопка (появляется при сворачивании)
+local miniBtn = Instance.new("TextButton", sg)
+miniBtn.Size = UDim2.new(0, 52, 0, 52)
+miniBtn.Position = UDim2.new(0, 24, 0, 120)
+miniBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 28)
+miniBtn.Text = "BLR"
+miniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+miniBtn.Font = Enum.Font.GothamBold
+miniBtn.TextSize = 12
+miniBtn.Visible = false
+miniBtn.Active = true
+miniBtn.Draggable = true
+Instance.new("UICorner", miniBtn).CornerRadius = UDim.new(1, 0)
+local miniStroke = Instance.new("UIStroke", miniBtn)
+miniStroke.Color = Color3.fromRGB(80, 80, 110)
+miniStroke.Thickness = 1.5
 
-local btnVis = Instance.new("TextButton", tabBar)
-btnVis.Size = UDim2.new(0.5, 0, 1, 0); btnVis.Position = UDim2.new(0.5, 0, 0, 0); btnVis.BackgroundTransparency = 1; btnVis.Text = "Visuals"
-btnVis.TextColor3 = Color3.fromRGB(120, 120, 140); btnVis.Font = Enum.Font.GothamMedium; btnVis.TextSize = 13; btnVis.ZIndex = 2
+local minimized = false
+local function setMinimized(v)
+    minimized = v
+    main.Visible = not v
+    miniBtn.Visible = v
+end
+minimizeBtn.MouseButton1Click:Connect(function() setMinimized(true) end)
+miniBtn.MouseButton1Click:Connect(function() setMinimized(false) end)
 
-local contentArea = Instance.new("ScrollingFrame", main)
-contentArea.Size = UDim2.new(1, -24, 1, -60); contentArea.Position = UDim2.new(0, 12, 0, 48)
-contentArea.BackgroundTransparency = 1; contentArea.BorderSizePixel = 0; contentArea.ScrollBarThickness = 2
-contentArea.ScrollBarImageColor3 = Color3.fromRGB(80, 80, 100); contentArea.CanvasSize = UDim2.new(0, 0, 0, 0)
+-- Вкладки
+local tabBar = Instance.new("Frame", main)
+tabBar.Size = UDim2.new(0, 100, 1, -38)
+tabBar.Position = UDim2.new(0, 0, 0, 38)
+tabBar.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
+tabBar.BorderSizePixel = 0
 
-local uiList = Instance.new("UIListLayout", contentArea)
-uiList.SortOrder = Enum.SortOrder.LayoutOrder; uiList.Padding = UDim.new(0, 8)
-local uiPad = Instance.new("UIPadding", contentArea); uiPad.PaddingTop = UDim.new(0, 4)
+local tabList = Instance.new("UIListLayout", tabBar)
+tabList.SortOrder = Enum.SortOrder.LayoutOrder
+tabList.Padding = UDim.new(0, 4)
+tabList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 
--- ===== УМНЫЙ ТУМБЛЕР С БИНДОМ =====
-local allToggles = {}
+local tabPad = Instance.new("UIPadding", tabBar)
+tabPad.PaddingTop = UDim.new(0, 8)
 
-local function makeToggle(parent, label, bindKey, order, initial, callback)
-	local row = Instance.new("Frame", parent)
-	row.Size = UDim2.new(1, -4, 0, 48); row.BackgroundColor3 = Color3.fromRGB(26, 26, 34)
-	row.BackgroundTransparency = 0.2; row.BorderSizePixel = 0; row.LayoutOrder = order
-	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 8)
+local pages = {}
+local function createPage(name, order)
+    local btn = Instance.new("TextButton", tabBar)
+    btn.Size = UDim2.new(0, 86, 0, 32)
+    btn.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+    btn.Text = name
+    btn.TextColor3 = Color3.fromRGB(170, 170, 185)
+    btn.Font = Enum.Font.GothamMedium
+    btn.TextSize = 12
+    btn.LayoutOrder = order
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
 
-	local lbl = Instance.new("TextLabel", row)
-	lbl.Size = UDim2.new(1, -80, 0, 18); lbl.Position = UDim2.new(0, 12, 0, 6)
-	lbl.BackgroundTransparency = 1; lbl.Text = label; lbl.TextColor3 = Color3.fromRGB(240, 240, 245)
-	lbl.Font = Enum.Font.GothamMedium; lbl.TextSize = 13; lbl.TextXAlignment = Enum.TextXAlignment.Left
+    local page = Instance.new("Frame", main)
+    page.Size = UDim2.new(1, -112, 1, -50)
+    page.Position = UDim2.new(0, 104, 0, 42)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    local list = Instance.new("UIListLayout", page)
+    list.SortOrder = Enum.SortOrder.LayoutOrder
+    list.Padding = UDim.new(0, 6)
+    pages[name] = page
 
-	if bindKey then
-		local b = Instance.new("TextLabel", row)
-		b.Size = UDim2.new(0, 60, 0, 14); b.Position = UDim2.new(0, 12, 0, 26)
-		b.BackgroundTransparency = 1; b.Text = "["..bindKey.Name.."]"; b.TextColor3 = Color3.fromRGB(120, 120, 140)
-		b.Font = Enum.Font.Gotham; b.TextSize = 11; b.TextXAlignment = Enum.TextXAlignment.Left
-	end
-
-	local tBg = Instance.new("Frame", row)
-	tBg.Size = UDim2.new(0, 36, 0, 20); tBg.Position = UDim2.new(1, -48, 0.5, -10)
-	tBg.BackgroundColor3 = Color3.fromRGB(50, 50, 65); tBg.BorderSizePixel = 0
-	Instance.new("UICorner", tBg).CornerRadius = UDim.new(1, 0)
-
-	local knob = Instance.new("Frame", tBg)
-	knob.Size = UDim2.new(0, 14, 0, 14); knob.Position = UDim2.new(0, 3, 0.5, -7)
-	knob.BackgroundColor3 = Color3.fromRGB(200, 200, 210); knob.BorderSizePixel = 0
-	Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
-
-	local btn = Instance.new("TextButton", row)
-	btn.Size = UDim2.new(1, 0, 1, 0); btn.BackgroundTransparency = 1; btn.Text = ""
-
-	local isOn = initial or false
-	local function updateVisual()
-		TweenService:Create(tBg, TweenInfo.new(0.2), { BackgroundColor3 = isOn and Color3.fromRGB(220, 60, 60) or Color3.fromRGB(50, 50, 65) }):Play()
-		TweenService:Create(knob, TweenInfo.new(0.2), { Position = isOn and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7) }):Play()
-	end
-
-	local function toggle()
-		isOn = not isOn
-		updateVisual()
-		if callback then callback(isOn) end
-	end
-
-	btn.MouseButton1Click:Connect(toggle)
-
-	if bindKey then
-		table.insert(allToggles, { key = bindKey, fn = toggle })
-	end
-	updateVisual()
-	return { toggle = toggle, get = function() return isOn end }
+    btn.MouseButton1Click:Connect(function()
+        for _, p in pairs(pages) do p.Visible = false end
+        page.Visible = true
+    end)
+    return page, btn
 end
 
--- ===== ВКЛАДКИ =====
-local pageFight = Instance.new("Frame", contentArea); pageFight.Size = UDim2.new(1, 0, 1, 0); pageFight.BackgroundTransparency = 1
-local fightList = Instance.new("UIListLayout", pageFight); fightList.SortOrder = Enum.SortOrder.LayoutOrder; fightList.Padding = UDim.new(0, 8)
+local pageFight, _ = createPage("Fight", 1)
+local pageVis, _ = createPage("Visuals", 2)
+pages["Fight"].Visible = true
 
-local pageVis = Instance.new("Frame", contentArea); pageVis.Size = UDim2.new(1, 0, 1, 0); pageVis.BackgroundTransparency = 1; pageVis.Visible = false
-local visList = Instance.new("UIListLayout", pageVis); visList.SortOrder = Enum.SortOrder.LayoutOrder; visList.Padding = UDim.new(0, 8)
+local function makeToggle(parent, text, order, callback)
+    local row = Instance.new("Frame", parent)
+    row.Size = UDim2.new(1, -8, 0, 36)
+    row.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+    row.BorderSizePixel = 0
+    row.LayoutOrder = order
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
 
-btnFight.MouseButton1Click:Connect(function()
-	pageFight.Visible = true; pageVis.Visible = false
-	btnFight.TextColor3 = Color3.fromRGB(255, 255, 255); btnVis.TextColor3 = Color3.fromRGB(120, 120, 140)
-	TweenService:Create(tabInd, TweenInfo.new(0.15), { Position = UDim2.new(0, 2, 0, 2) }):Play()
-end)
-btnVis.MouseButton1Click:Connect(function()
-	pageFight.Visible = false; pageVis.Visible = true
-	btnFight.TextColor3 = Color3.fromRGB(120, 120, 140); btnVis.TextColor3 = Color3.fromRGB(255, 255, 255)
-	TweenService:Create(tabInd, TweenInfo.new(0.15), { Position = UDim2.new(0.5, -2, 0, 2) }):Play()
-end)
+    local lbl = Instance.new("TextLabel", row)
+    lbl.Size = UDim2.new(1, -50, 1, 0)
+    lbl.Position = UDim2.new(0, 10, 0, 0)
+    lbl.Text = text
+    lbl.TextColor3 = Color3.fromRGB(220, 220, 225)
+    lbl.BackgroundTransparency = 1
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
 
--- ===== НАПОЛНЕНИЕ FIGHT =====
-makeToggle(pageFight, "Aimbot", Enum.KeyCode.E, 1, false, function(on) CONFIG.AimEnabled = on end)
-makeToggle(pageFight, "Triggerbot", Enum.KeyCode.Q, 2, false, function(on) CONFIG.TrigEnabled = on end)
+    local tBg = Instance.new("Frame", row)
+    tBg.Size = UDim2.new(0, 32, 0, 16)
+    tBg.Position = UDim2.new(1, -42, 0.5, -8)
+    tBg.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+    tBg.BorderSizePixel = 0
+    Instance.new("UICorner", tBg).CornerRadius = UDim.new(1, 0)
 
--- ===== НАПОЛНЕНИЕ VISUALS =====
-local v = {}
-makeToggle(pageVis, "Glass Arms", Enum.KeyCode.F, 1, false, function(on) v.Glass = on end)
-makeToggle(pageVis, "Skybox", Enum.KeyCode.X, 2, false, function(on) v.Sky = on end)
-makeToggle(pageVis, "Fullbright", Enum.KeyCode.C, 3, false, function(on) v.Bright = on end)
-makeToggle(pageVis, "Player Glow", Enum.KeyCode.V, 4, false, function(on) v.Glow = on end)
-makeToggle(pageVis, "Tracers", Enum.KeyCode.T, 5, false, function(on) v.Tracers = on end)
-makeToggle(pageVis, "Ghosts", Enum.KeyCode.G, 6, false, function(on) v.Ghosts = on end)
-makeToggle(pageVis, "Skeleton", Enum.KeyCode.H, 7, false, function(on) v.Skeleton = on end)
-makeToggle(pageVis, "Name ESP", Enum.KeyCode.B, 8, false, function(on) v.NameESP = on end)
-makeToggle(pageVis, "Head Dot", Enum.KeyCode.N, 9, false, function(on) v.Dot = on end)
-makeToggle(pageVis, "Box ESP", Enum.KeyCode.M, 10, false, function(on) v.Box = on end)
-makeToggle(pageVis, "FOV Circle", Enum.KeyCode.Z, 11, false, function(on) v.FOV = on end)
+    local knob = Instance.new("Frame", tBg)
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = UDim2.new(0, 2, 0.5, -6)
+    knob.BackgroundColor3 = Color3.fromRGB(180, 180, 200)
+    knob.BorderSizePixel = 0
+    Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
--- ===== ОБРАБОТКА КЛАВИАТУРЫ =====
-UserInputService.InputBegan:Connect(function(input, processed)
-	if processed then return end
-	for _, t in ipairs(allToggles) do
-		if input.KeyCode == t.key then
-			t.fn()
-			break
-		end
-	end
-end)
+    local btn = Instance.new("TextButton", row)
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+
+    local isOn = false
+    btn.MouseButton1Click:Connect(function()
+        isOn = not isOn
+        TweenService:Create(tBg, TweenInfo.new(0.2), {
+            BackgroundColor3 = isOn and Color3.fromRGB(80, 180, 100) or Color3.fromRGB(50, 50, 65)
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.2), {
+            Position = isOn and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
+        }):Play()
+        if callback then callback(isOn) end
+    end)
+end
+
+-- ===== НАПОЛНЕНИЕ =====
+makeToggle(pageFight, "Aimbot", 1, function(on) state.Aimbot = on end)
+makeToggle(pageFight, "AutoShoot", 2, function(on) state.AutoShoot = on end)
+makeToggle(pageVis, "Shahed (10 в небе)", 1, function(on) state.Shahed = on end)
 
 -- ===== ЛОГИКА =====
-local ok, err = pcall(function()
-	local function isAlive(c) return c and c:FindFirstChild("Humanoid") and c.Humanoid.Health > 0 end
+local function isAlive(c)
+    return c and c:FindFirstChild("Humanoid") and c.Humanoid.Health > 0
+end
 
-	-- АИМБОТ
-	RunService.RenderStepped:Connect(function()
-		if not CONFIG.AimEnabled then return end
-		local origin = camera.CFrame.Position; local look = camera.CFrame.LookVector
-		local best, score = nil, math.huge
-		for _, o in ipairs(Players:GetPlayers()) do
-			if o ~= player and isAlive(o.Character) then
-				local p = o.Character:FindFirstChild(CONFIG.AimPart) or o.Character:FindFirstChild("Head")
-				if p then
-					local vec = p.Position - origin; local d = vec.Magnitude
-					local a = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
-					if d <= CONFIG.AimDist and a <= CONFIG.AimFOV and d < score then best, score = p, d end
-				end
-			end
-		end
-		if best then
-			local cf = camera.CFrame
-			camera.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, best.Position), CONFIG.AimSmooth)
-		end
-	end)
+local function getBestPart(char)
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") and part.Name:lower():find("head") then return part end
+    end
+    return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
+end
 
-	-- ТРИГГЕРБОТ
-	RunService.RenderStepped:Connect(function()
-		if not CONFIG.TrigEnabled then return end
-		local origin = camera.CFrame.Position; local look = camera.CFrame.LookVector
-		for _, o in ipairs(Players:GetPlayers()) do
-			if o ~= player and isAlive(o.Character) then
-				local p = o.Character:FindFirstChild(CONFIG.TrigPart) or o.Character:FindFirstChild("Head")
-				if p then
-					local vec = p.Position - origin
-					local a = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
-					if a <= CONFIG.TrigFOV then
-						pcall(function() game:GetService("VirtualUser"):ClickButton1(Vector2.new(0,0), camera.CFrame) end)
-						break
-					end
-				end
-			end
-		end
-	end)
+local currentTarget = nil
+RunService.RenderStepped:Connect(function()
+    if not (state.Aimbot or state.AutoShoot) then return end
+    local origin = camera.CFrame.Position
+    local look = camera.CFrame.LookVector
+    local best, score = nil, math.huge
 
-	-- ESP
-	local drawings = {}
-	local function clearDrawings(char)
-		if drawings[char] then
-			for _, d in pairs(drawings[char]) do if d.Remove then d:Remove() end end
-			drawings[char] = nil
-		end
-	end
+    if currentTarget and isAlive(currentTarget.Character) then
+        local p = getBestPart(currentTarget.Character)
+        if p then
+            local vec = p.Position - origin
+            local dist = vec.Magnitude
+            local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
+            if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV then
+                best = p
+            end
+        end
+    end
 
-	RunService.RenderStepped:Connect(function()
-		for _, o in ipairs(Players:GetPlayers()) do
-			if o ~= player and isAlive(o.Character) then
-				local char = o.Character
-				local head = char:FindFirstChild("Head")
-				local hrp = char:FindFirstChild("HumanoidRootPart")
-				
-				if (not v.Box and not v.NameESP and not v.Dot and not v.Skeleton) and drawings[char] then
-					clearDrawings(char)
-				end
+    if not best then
+        for _, o in ipairs(Players:GetPlayers()) do
+            if o ~= player and isAlive(o.Character) then
+                local p = getBestPart(o.Character)
+                if p then
+                    local vec = p.Position - origin
+                    local dist = vec.Magnitude
+                    local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
+                    if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and dist < score then
+                        best = p
+                        currentTarget = o
+                        score = dist
+                    end
+                end
+            end
+        end
+    end
 
-				if head and hrp then
-					local headPos, onScreen = camera:WorldToViewportPoint(head.Position + Vector3.new(0,0.5,0))
-					local rootPos = camera:WorldToViewportPoint(hrp.Position - Vector3.new(0,3,0))
-					
-					if onScreen then
-						if not drawings[char] then drawings[char] = {} end
-						
-						if v.Box then
-							if not drawings[char].Box then
-								drawings[char].Box = Drawing.new("Square")
-								drawings[char].Box.Thickness = 1; drawings[char].Box.Color = Color3.fromRGB(255,50,50); drawings[char].Box.Filled = false
-							end
-							local h = math.abs(headPos.Y - rootPos.Y); local w = h * 0.6
-							drawings[char].Box.Size = Vector2.new(w, h)
-							drawings[char].Box.Position = Vector2.new(headPos.X - w/2, headPos.Y)
-							drawings[char].Box.Visible = true
-						elseif drawings[char].Box then
-							drawings[char].Box.Visible = false
-						end
-
-						if v.NameESP then
-							if not drawings[char].Name then
-								drawings[char].Name = Drawing.new("Text")
-								drawings[char].Name.Size = 14; drawings[char].Name.Center = true; drawings[char].Name.Outline = true
-								drawings[char].Name.Color = Color3.fromRGB(255,255,255); drawings[char].Name.Font = 2
-							end
-							drawings[char].Name.Text = o.Name
-							drawings[char].Name.Position = Vector2.new(headPos.X, headPos.Y - 20)
-							drawings[char].Name.Visible = true
-						elseif drawings[char].Name then
-							drawings[char].Name.Visible = false
-						end
-
-						if v.Dot then
-							if not drawings[char].Dot then
-								drawings[char].Dot = Drawing.new("Circle")
-								drawings[char].Dot.Thickness = 2; drawings[char].Dot.Radius = 4; drawings[char].Dot.Filled = true
-								drawings[char].Dot.Color = Color3.fromRGB(255,50,50)
-							end
-							drawings[char].Dot.Position = Vector2.new(headPos.X, headPos.Y)
-							drawings[char].Dot.Visible = true
-						elseif drawings[char].Dot then
-							drawings[char].Dot.Visible = false
-						end
-
-						if v.Skeleton then
-							if not drawings[char].Line then
-								drawings[char].Line = Drawing.new("Line")
-								drawings[char].Line.Thickness = 1; drawings[char].Line.Color = Color3.fromRGB(255,255,255)
-							end
-							drawings[char].Line.From = Vector2.new(headPos.X, headPos.Y)
-							drawings[char].Line.To = Vector2.new(rootPos.X, rootPos.Y)
-							drawings[char].Line.Visible = true
-						elseif drawings[char].Line then
-							drawings[char].Line.Visible = false
-						end
-					else
-						clearDrawings(char)
-					end
-				end
-			else
-				clearDrawings(o.Character)
-			end
-		end
-	end)
-
-	-- СТЕКЛО-РУКИ
-	local armNames = { "LeftHand","RightHand","LeftLowerArm","RightLowerArm","LeftUpperArm","RightUpperArm" }
-	RunService.RenderStepped:Connect(function()
-		if not v.Glass then return end
-		local c = player.Character; if not c then return end
-		for _, n in ipairs(armNames) do
-			local p = c:FindFirstChild(n); if p and p:IsA("BasePart") then p.LocalTransparencyModifier = 0.7 end
-		end
-	end)
-
-	-- GLOW
-	RunService.RenderStepped:Connect(function()
-		for _, o in ipairs(Players:GetPlayers()) do
-			if o ~= player and isAlive(o.Character) then
-				if v.Glow then
-					if not o.Character:FindFirstChild("BLRGlow") then
-						local h = Instance.new("Highlight", o.Character); h.Name = "BLRGlow"
-						h.FillColor = Color3.fromRGB(255, 50, 50); h.FillTransparency = 0.5; h.OutlineColor = Color3.fromRGB(255,255,255)
-					end
-				else
-					local h = o.Character:FindFirstChild("BLRGlow"); if h then h:Destroy() end
-				end
-			end
-		end
-	end)
-
-	-- GHOSTS
-	local ghosts = {}
-	RunService.RenderStepped:Connect(function()
-		for _, o in ipairs(Players:GetPlayers()) do
-			if o ~= player and isAlive(o.Character) and o.Character:FindFirstChild("Head") then
-				if v.Ghosts then
-					if not ghosts[o] then
-						local p = Instance.new("Part"); p.Size = Vector3.new(1, 2, 1); p.Transparency = 0.5
-						p.Color = Color3.fromRGB(200, 220, 255); p.Material = Enum.Material.Neon
-						p.CanCollide = false; p.Anchored = true; p.Parent = workspace
-						ghosts[o] = p
-					end
-					ghosts[o].CFrame = CFrame.new(o.Character.Head.Position + Vector3.new(0, 3.5, 0)) * CFrame.Angles(0, tick() * 1.5, 0)
-				elseif ghosts[o] then ghosts[o]:Destroy(); ghosts[o] = nil end
-			elseif ghosts[o] then ghosts[o]:Destroy(); ghosts[o] = nil end
-		end
-	end)
-
-	-- TRACERS
-	local beams = {}
-	RunService.RenderStepped:Connect(function()
-		for _, o in ipairs(Players:GetPlayers()) do
-			if o ~= player and isAlive(o.Character) and o.Character:FindFirstChild("Head") then
-				if v.Tracers then
-					if not beams[o] then
-						local a = Instance.new("Attachment", camera)
-						local b = Instance.new("Attachment", o.Character.Head)
-						local bm = Instance.new("Beam", camera)
-						bm.Attachment0 = a; bm.Attachment1 = b; bm.Width0 = 0.1; bm.Width1 = 0.1
-						bm.Color = ColorSequence.new(Color3.fromRGB(255,50,50)); bm.FaceCamera = true
-						beams[o] = {bm, a, b}
-					end
-				elseif beams[o] then
-					for _, ob in ipairs(beams[o]) do ob:Destroy() end
-					beams[o] = nil
-				end
-			elseif beams[o] then
-				for _, ob in ipairs(beams[o]) do ob:Destroy() end
-				beams[o] = nil
-			end
-		end
-	end)
-
-	-- FOV CIRCLE
-	local fovCircle = Drawing.new("Circle")
-	fovCircle.Thickness = 1; fovCircle.Radius = CONFIG.AimFOV; fovCircle.Filled = false
-	fovCircle.Color = Color3.fromRGB(255, 255, 255); fovCircle.Visible = false
-	RunService.RenderStepped:Connect(function()
-		fovCircle.Visible = v.FOV
-		if v.FOV then
-			fovCircle.Position = camera.ViewportSize / 2
-		end
-	end)
-
-	-- SKYBOX & FULLBRIGHT
-	local origSky = Lighting:FindFirstChildOfClass("Sky")
-	spawn(function()
-		while task.wait(0.5) do
-			if v.Sky and not Lighting:FindFirstChild("BLRSky") then
-				local sky = Instance.new("Sky"); sky.Name = "BLRSky"
-				sky.SkyboxBk = "rbxassetid://159454299"; sky.SkyboxDn = "rbxassetid://159454296"
-				sky.SkyboxFt = "rbxassetid://159454293"; sky.SkyboxLf = "rbxassetid://159454286"
-				sky.SkyboxRt = "rbxassetid://159454300"; sky.SkyboxUp = "rbxassetid://159454288"
-				sky.Parent = Lighting
-			elseif not v.Sky and Lighting:FindFirstChild("BLRSky") then
-				Lighting.BLRSky:Destroy()
-				if origSky then origSky.Parent = Lighting end
-			end
-		end
-	end)
-
-	local origAmb, origBright = Lighting.Ambient, Lighting.Brightness
-	spawn(function()
-		while task.wait(0.2) do
-			if v.Bright then
-				Lighting.Ambient = Color3.fromRGB(255,255,255); Lighting.Brightness = 2
-			else
-				Lighting.Ambient = origAmb; Lighting.Brightness = origBright
-			end
-		end
-	end)
+    if best then
+        if state.Aimbot then
+            local cf = camera.CFrame
+            camera.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, best.Position), CONFIG.AimSmooth)
+        end
+        if state.AutoShoot then
+            pcall(function() VirtualUser:ClickButton1(Vector2.new(0, 0), camera.CFrame) end)
+        end
+    end
 end)
 
-if not ok then warn("[BLR] Ошибка: " .. tostring(err)) end
+-- ===== SHAHED =====
+local shahedModels = {}
+local function createShaheds()
+    if #shahedModels > 0 then return end
+    for i = 1, CONFIG.ShahedCount do
+        local model = Instance.new("Model")
+        model.Name = "BLR_Shahed_" .. i
+        local body = Instance.new("Part")
+        body.Name = "Body"
+        body.Size = Vector3.new(2, 0.5, 5)
+        body.Anchored = true
+        body.CanCollide = false
+        body.Material = Enum.Material.Neon
+        body.Color = Color3.fromRGB(150, 150, 160)
+        body.Parent = model
+
+        local wing = Instance.new("Part")
+        wing.Name = "Wing"
+        wing.Size = Vector3.new(8, 0.2, 1.2)
+        wing.Anchored = true
+        wing.CanCollide = false
+        wing.Material = Enum.Material.Neon
+        wing.Color = Color3.fromRGB(100, 100, 110)
+        wing.Parent = model
+        wing.CFrame = body.CFrame * CFrame.new(0, 0, 1)
+
+        local glow = Instance.new("Highlight", model)
+        glow.FillColor = Color3.fromRGB(255, 50, 50)
+        glow.OutlineColor = Color3.fromRGB(255, 0, 0)
+        glow.FillTransparency = 0.6
+
+        model.PrimaryPart = body
+        model.Parent = workspace
+        table.insert(shahedModels, model)
+    end
+end
+
+local function removeShaheds()
+    for _, m in ipairs(shahedModels) do m:Destroy() end
+    shahedModels = {}
+end
+
+RunService.RenderStepped:Connect(function()
+    if state.Shahed and #shahedModels == 0 then
+        createShaheds()
+    elseif not state.Shahed and #shahedModels > 0 then
+        removeShaheds()
+    end
+
+    if state.Shahed then
+        local t = tick()
+        for i, model in ipairs(shahedModels) do
+            local body = model:FindFirstChild("Body")
+            local wing = model:FindFirstChild("Wing")
+            if body then
+                local offset = i * 15
+                local x = math.sin(t * 0.5 + offset) * 80
+                local z = math.cos(t * 0.3 + offset) * 80
+                local y = 150 + math.sin(t * 0.7 + offset) * 10
+                local cf = CFrame.new(x, y, z) * CFrame.Angles(math.rad(90), math.rad(180), 0)
+                body.CFrame = cf
+                if wing then wing.CFrame = cf * CFrame.new(0, 0, 1) end
+            end
+        end
+    end
+end)
