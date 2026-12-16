@@ -1,4 +1,4 @@
--- BLR FPS Flick — Full Code + Minimize + AutoShoot + Shahed + ВСЕ ВИЗУАЛЫ
+-- BLR FPS Flick — Full Code (All Visuals + Shahed Drones + AutoShoot + Minimize)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -16,7 +16,7 @@ if not pg then return end
 local CONFIG = {
     AimSmooth = 0.25, AimDist = 500, AimFOV = 90, AimPart = "Head",
     ShahedCount = 10,
-    ShahedHeight = 25, -- НИЗКО НАД ЗЕМЛЁЙ
+    ShahedHeight = 65, -- 60-80 studs, в небе, но не над головами
 }
 local state = {
     Aimbot = false, AutoShoot = false,
@@ -334,45 +334,100 @@ spawn(function()
     end
 end)
 
--- ===== SHAHED (НИЖЕ К ЗЕМЛЕ) =====
+-- ===== SHAHED (дрон-шахед, не моделька игрока) =====
 local shahedModels = {}
 local function createShaheds()
     if #shahedModels > 0 then return end
     for i = 1, CONFIG.ShahedCount do
-        local model = Instance.new("Model"); model.Name = "BLR_Shahed_" .. i
-        local body = Instance.new("Part"); body.Name = "Body"
-        body.Size = Vector3.new(2, 0.5, 5); body.Anchored = true; body.CanCollide = false
-        body.Material = Enum.Material.Neon; body.Color = Color3.fromRGB(150, 150, 160); body.Parent = model
-        local wing = Instance.new("Part"); wing.Name = "Wing"
-        wing.Size = Vector3.new(8, 0.2, 1.2); wing.Anchored = true; wing.CanCollide = false
-        wing.Material = Enum.Material.Neon; wing.Color = Color3.fromRGB(100, 100, 110); wing.Parent = model
-        wing.CFrame = body.CFrame * CFrame.new(0, 0, 1)
+        local model = Instance.new("Model")
+        model.Name = "BLR_Shahed_" .. i
+
+        -- Корпус (клин)
+        local body = Instance.new("WedgePart")
+        body.Name = "Body"
+        body.Size = Vector3.new(1.2, 0.6, 4)
+        body.Anchored = true
+        body.CanCollide = false
+        body.Material = Enum.Material.Metal
+        body.Color = Color3.fromRGB(70, 70, 75)
+        body.Parent = model
+
+        -- Крылья (два треугольника)
+        local wingL = Instance.new("WedgePart")
+        wingL.Name = "WingL"
+        wingL.Size = Vector3.new(5, 0.2, 1.2)
+        wingL.Anchored = true
+        wingL.CanCollide = false
+        wingL.Material = Enum.Material.Metal
+        wingL.Color = Color3.fromRGB(60, 60, 65)
+        wingL.Parent = model
+
+        local wingR = wingL:Clone()
+        wingR.Name = "WingR"
+        wingR.Parent = model
+
+        -- Хвост
+        local tail = Instance.new("Part")
+        tail.Name = "Tail"
+        tail.Size = Vector3.new(0.4, 0.8, 1.5)
+        tail.Anchored = true
+        tail.CanCollide = false
+        tail.Material = Enum.Material.Metal
+        tail.Color = Color3.fromRGB(50, 50, 55)
+        tail.Parent = model
+
+        -- Красное свечение
         local glow = Instance.new("Highlight", model)
-        glow.FillColor = Color3.fromRGB(255, 50, 50); glow.OutlineColor = Color3.fromRGB(255, 0, 0); glow.FillTransparency = 0.6
-        model.PrimaryPart = body; model.Parent = workspace
+        glow.FillColor = Color3.fromRGB(255, 30, 30)
+        glow.OutlineColor = Color3.fromRGB(255, 0, 0)
+        glow.FillTransparency = 0.55
+
+        -- Красный неоновый след
+        local trailAttach = Instance.new("Attachment")
+        trailAttach.Position = Vector3.new(0, 0, -2)
+        trailAttach.Parent = body
+        local trail = Instance.new("Trail")
+        trail.Attachment0 = trailAttach
+        trail.Color = ColorSequence.new(Color3.fromRGB(255, 0, 0), Color3.fromRGB(255, 80, 0))
+        trail.Lifetime = 0.6
+        trail.MinLength = 0
+        trail.Transparency = NumberSequence.new(0.2, 1)
+        trail.Parent = body
+
+        model.PrimaryPart = body
+        model.Parent = workspace
         table.insert(shahedModels, model)
     end
 end
+
 local function removeShaheds()
     for _, m in ipairs(shahedModels) do m:Destroy() end
     shahedModels = {}
 end
+
 RunService.RenderStepped:Connect(function()
     if state.Shahed and #shahedModels == 0 then createShaheds()
     elseif not state.Shahed and #shahedModels > 0 then removeShaheds() end
+
     if state.Shahed then
         local t = tick()
         for i, model in ipairs(shahedModels) do
             local body = model:FindFirstChild("Body")
-            local wing = model:FindFirstChild("Wing")
+            local wingL = model:FindFirstChild("WingL")
+            local wingR = model:FindFirstChild("WingR")
+            local tail = model:FindFirstChild("Tail")
             if body then
-                local offset = i * 15
-                local x = math.sin(t * 0.5 + offset) * 80
-                local z = math.cos(t * 0.3 + offset) * 80
-                local y = CONFIG.ShahedHeight + math.sin(t * 0.7 + offset) * 6 -- НИЖЕ, ~25-31 studs
+                local offset = i * 36
+                local radius = 140
+                local x = math.sin(t * 0.25 + offset) * radius
+                local z = math.cos(t * 0.25 + offset) * radius
+                local y = CONFIG.ShahedHeight + math.sin(t * 0.6 + offset) * 4
                 local cf = CFrame.new(x, y, z) * CFrame.Angles(math.rad(90), math.rad(180), 0)
+
                 body.CFrame = cf
-                if wing then wing.CFrame = cf * CFrame.new(0, 0, 1) end
+                if wingL then wingL.CFrame = cf * CFrame.new(-2.5, 0, 0) * CFrame.Angles(0, 0, math.rad(20)) end
+                if wingR then wingR.CFrame = cf * CFrame.new(2.5, 0, 0) * CFrame.Angles(0, 0, math.rad(-20)) end
+                if tail then tail.CFrame = cf * CFrame.new(0, 0, 2.5) end
             end
         end
     end
