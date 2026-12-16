@@ -1,4 +1,4 @@
--- BLR FPS Flick — Full Code (TP Sheriff Gun Fix + All Features)
+-- BLR FPS Flick — Full Code (Aimbot Mode + Shahed High + All Visuals)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -15,9 +15,8 @@ if not pg then return end
 -- ===== КОНФИГ =====
 local CONFIG = {
     AimSmooth = 0.25, AimDist = 500, AimFOV = 90, AimPart = "Head",
-    ShahedCount = 10, ShahedHeight = 60,
-    AimMode = "Always",
-    TPSearchRadius = 500,
+    ShahedCount = 10, ShahedHeight = 60, -- высота над игроком
+    AimMode = "Always", -- "Always" или "Visible"
 }
 local state = {
     Aimbot = false, AutoShoot = false,
@@ -94,7 +93,6 @@ end
 
 local pageFight, _ = createPage("Fight", 1)
 local pageVis, _ = createPage("Visuals", 2)
-local pageMove, _ = createPage("Movement", 3)
 pages["Fight"].Visible = true
 
 local function makeToggle(parent, text, order, callback)
@@ -125,7 +123,7 @@ end
 makeToggle(pageFight, "Aimbot", 1, function(on) state.Aimbot = on end)
 makeToggle(pageFight, "AutoShoot", 2, function(on) state.AutoShoot = on end)
 
--- Aimbot Mode
+-- НАСТРОЙКА РЕЖИМА АИМБОТА
 local modeFrame = Instance.new("Frame", pageFight)
 modeFrame.Size = UDim2.new(1, -8, 0, 80); modeFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 32); modeFrame.BorderSizePixel = 0; modeFrame.LayoutOrder = 3
 Instance.new("UICorner", modeFrame).CornerRadius = UDim.new(0, 6)
@@ -170,63 +168,6 @@ makeToggle(pageVis, "Head Dot", 9, function(on) state.ESPDot = on end)
 makeToggle(pageVis, "Skeleton", 10, function(on) state.ESPSkeleton = on end)
 makeToggle(pageVis, "FOV Circle", 11, function(on) state.FOV = on end)
 makeToggle(pageVis, "Shahed (10 в небе)", 12, function(on) state.Shahed = on end)
-
--- ===== КНОПКА TP TO SHERIFF GUN (ИСПРАВЛЕНО) =====
-local tpBtn = Instance.new("TextButton", pageMove)
-tpBtn.Size = UDim2.new(1, -8, 0, 36); tpBtn.BackgroundColor3 = Color3.fromRGB(180, 80, 80)
-tpBtn.Text = "TP to Sheriff Gun"; tpBtn.TextColor3 = Color3.fromRGB(255, 255, 255); tpBtn.Font = Enum.Font.GothamMedium; tpBtn.TextSize = 12
-tpBtn.LayoutOrder = 1
-Instance.new("UICorner", tpBtn).CornerRadius = UDim.new(0, 6)
-
-local function teleportToSheriffGun()
-    local char = player.Character
-    if not char then return end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-
-    local savedCF = hrp.CFrame
-    local origin = savedCF.Position
-    local bestGun, bestDist = nil, math.huge
-
-    local aliveChars = {}
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.Character then aliveChars[plr.Character] = true end
-    end
-
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("BasePart") or obj:IsA("Tool") then
-            local n = obj.Name:lower()
-            if n:find("gun") or n:find("pistol") or n:find("revolver") or n:find("rifle") or n:find("shotgun") then
-                local isHeld = false
-                local parent = obj.Parent
-                while parent do
-                    if aliveChars[parent] then isHeld = true; break end
-                    if parent:IsA("Tool") and parent.Parent and aliveChars[parent.Parent] then isHeld = true; break end
-                    parent = parent.Parent
-                end
-                if not isHeld then
-                    local pos
-                    if obj:IsA("BasePart") then pos = obj.Position
-                    elseif obj:IsA("Tool") and obj:FindFirstChildWhichIsA("BasePart") then pos = obj:FindFirstChildWhichIsA("BasePart").Position end
-                    if pos then
-                        local dist = (pos - origin).Magnitude
-                        if dist <= CONFIG.TPSearchRadius and dist < bestDist then
-                            bestGun = pos; bestDist = dist
-                        end
-                    end
-                end
-            end
-        end
-    end
-
-    if not bestGun then return end
-
-    hrp.CFrame = CFrame.new(bestGun + Vector3.new(0, 5, 0))
-    task.wait(0.3)
-    hrp.CFrame = savedCF
-end
-
-tpBtn.MouseButton1Click:Connect(function() teleportToSheriffGun() end)
 
 -- ===== ЛОГИКА =====
 local function isAlive(c) return c and c:FindFirstChild("Humanoid") and c.Humanoid.Health > 0 end
@@ -439,7 +380,7 @@ spawn(function()
     end
 end)
 
--- SHAHED
+-- ===== SHAHED (высота привязана к игроку) =====
 local shahedModels = {}
 local function createShaheds()
     if #shahedModels > 0 then return end
