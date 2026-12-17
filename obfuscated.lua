@@ -1,4 +1,4 @@
--- BLR FPS Flick — Full Code (Aimbot Mode + Shahed High + All Visuals)
+-- BLR FPS Flick — Full Code (Accurate Aimbot + Visible-Only AutoShoot)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -14,8 +14,12 @@ if not pg then return end
 
 -- ===== КОНФИГ =====
 local CONFIG = {
-    AimSmooth = 0.25, AimDist = 500, AimFOV = 90, AimPart = "Head",
-    ShahedCount = 10, ShahedHeight = 60, -- высота над игроком
+    AimSmooth = 0.25,
+    AimDist = 500,
+    AimFOV = 90,
+    AimPart = "Head",
+    ShahedCount = 10,
+    ShahedHeight = 60,
     AimMode = "Always", -- "Always" или "Visible"
 }
 local state = {
@@ -64,8 +68,7 @@ miniBtn.Visible = false; miniBtn.Active = true; miniBtn.Draggable = true
 Instance.new("UICorner", miniBtn).CornerRadius = UDim.new(1, 0)
 local miniStroke = Instance.new("UIStroke", miniBtn); miniStroke.Color = Color3.fromRGB(80, 80, 110); miniStroke.Thickness = 1.5
 
-local minimized = false
-local function setMinimized(v) minimized = v; main.Visible = not v; miniBtn.Visible = v end
+local function setMinimized(v) main.Visible = not v; miniBtn.Visible = v end
 minimizeBtn.MouseButton1Click:Connect(function() setMinimized(true) end)
 miniBtn.MouseButton1Click:Connect(function() setMinimized(false) end)
 
@@ -121,9 +124,9 @@ end
 
 -- ===== НАПОЛНЕНИЕ FIGHT =====
 makeToggle(pageFight, "Aimbot", 1, function(on) state.Aimbot = on end)
-makeToggle(pageFight, "AutoShoot", 2, function(on) state.AutoShoot = on end)
+makeToggle(pageFight, "AutoShoot (только видимые)", 2, function(on) state.AutoShoot = on end)
 
--- НАСТРОЙКА РЕЖИМА АИМБОТА
+-- Настройка режима Aimbot
 local modeFrame = Instance.new("Frame", pageFight)
 modeFrame.Size = UDim2.new(1, -8, 0, 80); modeFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 32); modeFrame.BorderSizePixel = 0; modeFrame.LayoutOrder = 3
 Instance.new("UICorner", modeFrame).CornerRadius = UDim.new(0, 6)
@@ -171,13 +174,14 @@ makeToggle(pageVis, "Shahed (10 в небе)", 12, function(on) state.Shahed = o
 
 -- ===== ЛОГИКА =====
 local function isAlive(c) return c and c:FindFirstChild("Humanoid") and c.Humanoid.Health > 0 end
+
 local function getBestPart(char)
-    for _, part in ipairs(char:GetDescendants()) do
-        if part:IsA("BasePart") and part.Name:lower():find("head") then return part end
-    end
+    local head = char:FindFirstChild("Head")
+    if head then return head end
     return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
 end
 
+-- Проверка видимости (не за стеной)
 local function isVisible(targetPart)
     local origin = camera.CFrame.Position
     local direction = targetPart.Position - origin
@@ -188,44 +192,67 @@ local function isVisible(targetPart)
     return result == nil or result.Instance == targetPart
 end
 
+-- Точный аимбот + AutoShoot (только по видимым)
 local currentTarget = nil
 RunService.RenderStepped:Connect(function()
     if not (state.Aimbot or state.AutoShoot) then return end
-    local origin = camera.CFrame.Position; local look = camera.CFrame.LookVector
-    local best, score = nil, math.huge
+    local origin = camera.CFrame.Position
+    local look = camera.CFrame.LookVector
+    local best, bestTarget, score = nil, nil, math.huge
 
+    -- 1. Проверяем текущую цель (Lock-On, если она ещё жива и в FOV)
     if currentTarget and isAlive(currentTarget.Character) then
         local p = getBestPart(currentTarget.Character)
         if p then
-            local vec = p.Position - origin; local dist = vec.Magnitude
+            local vec = p.Position - origin
+            local dist = vec.Magnitude
             local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
-            local okVis = (CONFIG.AimMode == "Always") or isVisible(p)
-            if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and okVis then best = p end
+            if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV then
+                best = p
+                bestTarget = currentTarget
+            end
         end
     end
 
+    -- 2. Если текущей цели нет — ищем новую (ближайшую по дистанции)
     if not best then
         for _, o in ipairs(Players:GetPlayers()) do
             if o ~= player and isAlive(o.Character) then
                 local p = getBestPart(o.Character)
                 if p then
-                    local vec = p.Position - origin; local dist = vec.Magnitude
+                    local vec = p.Position - origin
+                    local dist = vec.Magnitude
                     local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
-                    local okVis = (CONFIG.AimMode == "Always") or isVisible(p)
-                    if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and okVis and dist < score then
-                        best = p; currentTarget = o; score = dist
+                    if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and dist < score then
+                        best = p
+                        bestTarget = o
+                        score = dist
                     end
                 end
             end
         end
+        currentTarget = bestTarget
     end
 
+    -- 3. Если цель найдена — применяем аимбот и/или автошут
     if best then
+        -- Aimbot (с учётом режима Visible/Always)
         if state.Aimbot then
-            local cf = camera.CFrame
-            camera.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, best.Position), CONFIG.AimSmooth)
+            local okVis = (CONFIG.AimMode == "Always") or isVisible(best)
+            if okVis then
+                local cf = camera.CFrame
+                camera.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, best.Position), CONFIG.AimSmooth)
+            end
         end
-        if state.AutoShoot then pcall(function() VirtualUser:ClickButton1(Vector2.new(0, 0), camera.CFrame) end) end
+
+        -- AutoShoot — ТОЛЬКО если цель видна (не за стеной)
+        if state.AutoShoot and isVisible(best) then
+            pcall(function()
+                VirtualUser:ClickButton1(Vector2.new(0, 0), camera.CFrame)
+            end)
+        end
+    else
+        currentTarget = nil
     end
 end)
 
@@ -406,10 +433,12 @@ local function createShaheds()
         table.insert(shahedModels, model)
     end
 end
+
 local function removeShaheds()
     for _, m in ipairs(shahedModels) do m:Destroy() end
     shahedModels = {}
 end
+
 RunService.RenderStepped:Connect(function()
     if state.Shahed and #shahedModels == 0 then createShaheds()
     elseif not state.Shahed and #shahedModels > 0 then removeShaheds() end
