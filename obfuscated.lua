@@ -1,4 +1,4 @@
--- BLR FPS Flick — Full Code (Accurate Aimbot + Visible-Only AutoShoot)
+-- BLR FPS Flick — Full Code (Accurate Aimbot + Reliable Visible-Only AutoShoot)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -20,7 +20,7 @@ local CONFIG = {
     AimPart = "Head",
     ShahedCount = 10,
     ShahedHeight = 60,
-    AimMode = "Always", -- "Always" или "Visible"
+    AimMode = "Always",
 }
 local state = {
     Aimbot = false, AutoShoot = false,
@@ -122,11 +122,10 @@ local function makeToggle(parent, text, order, callback)
     end)
 end
 
--- ===== НАПОЛНЕНИЕ FIGHT =====
+-- ===== FIGHT =====
 makeToggle(pageFight, "Aimbot", 1, function(on) state.Aimbot = on end)
 makeToggle(pageFight, "AutoShoot (только видимые)", 2, function(on) state.AutoShoot = on end)
 
--- Настройка режима Aimbot
 local modeFrame = Instance.new("Frame", pageFight)
 modeFrame.Size = UDim2.new(1, -8, 0, 80); modeFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 32); modeFrame.BorderSizePixel = 0; modeFrame.LayoutOrder = 3
 Instance.new("UICorner", modeFrame).CornerRadius = UDim.new(0, 6)
@@ -147,18 +146,15 @@ Instance.new("UICorner", btnVisible).CornerRadius = UDim.new(0, 4)
 
 local function updateModeButtons()
     if CONFIG.AimMode == "Always" then
-        btnAlways.BackgroundColor3 = Color3.fromRGB(80, 180, 100)
-        btnVisible.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
+        btnAlways.BackgroundColor3 = Color3.fromRGB(80, 180, 100); btnVisible.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
     else
-        btnAlways.BackgroundColor3 = Color3.fromRGB(50, 50, 65)
-        btnVisible.BackgroundColor3 = Color3.fromRGB(80, 180, 100)
+        btnAlways.BackgroundColor3 = Color3.fromRGB(50, 50, 65); btnVisible.BackgroundColor3 = Color3.fromRGB(80, 180, 100)
     end
 end
-
 btnAlways.MouseButton1Click:Connect(function() CONFIG.AimMode = "Always"; updateModeButtons() end)
 btnVisible.MouseButton1Click:Connect(function() CONFIG.AimMode = "Visible"; updateModeButtons() end)
 
--- ===== НАПОЛНЕНИЕ VISUALS =====
+-- ===== VISUALS =====
 makeToggle(pageVis, "Glass Arms", 1, function(on) state.Glass = on end)
 makeToggle(pageVis, "Skybox", 2, function(on) state.Sky = on end)
 makeToggle(pageVis, "Fullbright", 3, function(on) state.Bright = on end)
@@ -181,52 +177,48 @@ local function getBestPart(char)
     return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChildWhichIsA("BasePart")
 end
 
--- Проверка видимости (не за стеной)
-local function isVisible(targetPart)
+local function checkVisible(targetPart)
     local origin = camera.CFrame.Position
     local direction = targetPart.Position - origin
     local params = RaycastParams.new()
     params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = {player.Character, targetPart.Parent, camera}
+    params.FilterDescendantsInstances = {player.Character, targetPart.Parent}
     local result = workspace:Raycast(origin, direction, params)
     return result == nil or result.Instance == targetPart
 end
 
--- Точный аимбот + AutoShoot (только по видимым)
+-- АИМБОТ + AUTO SHOOT
 local currentTarget = nil
+local visibleCache = {}
+local lastVisCheck = 0
+
 RunService.RenderStepped:Connect(function()
     if not (state.Aimbot or state.AutoShoot) then return end
+
     local origin = camera.CFrame.Position
     local look = camera.CFrame.LookVector
     local best, bestTarget, score = nil, nil, math.huge
 
-    -- 1. Проверяем текущую цель (Lock-On, если она ещё жива и в FOV)
     if currentTarget and isAlive(currentTarget.Character) then
         local p = getBestPart(currentTarget.Character)
         if p then
-            local vec = p.Position - origin
-            local dist = vec.Magnitude
+            local vec = p.Position - origin; local dist = vec.Magnitude
             local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
             if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV then
-                best = p
-                bestTarget = currentTarget
+                best = p; bestTarget = currentTarget
             end
         end
     end
 
-    -- 2. Если текущей цели нет — ищем новую (ближайшую по дистанции)
     if not best then
         for _, o in ipairs(Players:GetPlayers()) do
             if o ~= player and isAlive(o.Character) then
                 local p = getBestPart(o.Character)
                 if p then
-                    local vec = p.Position - origin
-                    local dist = vec.Magnitude
+                    local vec = p.Position - origin; local dist = vec.Magnitude
                     local angle = math.deg(math.acos(math.clamp(look:Dot(vec.Unit), -1, 1)))
                     if dist <= CONFIG.AimDist and angle <= CONFIG.AimFOV and dist < score then
-                        best = p
-                        bestTarget = o
-                        score = dist
+                        best = p; bestTarget = o; score = dist
                     end
                 end
             end
@@ -234,22 +226,27 @@ RunService.RenderStepped:Connect(function()
         currentTarget = bestTarget
     end
 
-    -- 3. Если цель найдена — применяем аимбот и/или автошут
     if best then
-        -- Aimbot (с учётом режима Visible/Always)
+        local now = tick()
+        local isVis
+        if now - lastVisCheck > 0.15 then
+            lastVisCheck = now
+            isVis = checkVisible(best)
+            visibleCache[best] = isVis
+        else
+            isVis = visibleCache[best]
+        end
+
         if state.Aimbot then
-            local okVis = (CONFIG.AimMode == "Always") or isVisible(best)
+            local okVis = (CONFIG.AimMode == "Always") or isVis
             if okVis then
                 local cf = camera.CFrame
                 camera.CFrame = cf:Lerp(CFrame.lookAt(cf.Position, best.Position), CONFIG.AimSmooth)
             end
         end
 
-        -- AutoShoot — ТОЛЬКО если цель видна (не за стеной)
-        if state.AutoShoot and isVisible(best) then
-            pcall(function()
-                VirtualUser:ClickButton1(Vector2.new(0, 0), camera.CFrame)
-            end)
+        if state.AutoShoot and isVis then
+            pcall(function() VirtualUser:ClickButton1(Vector2.new(0, 0), camera.CFrame) end)
         end
     else
         currentTarget = nil
@@ -407,7 +404,7 @@ spawn(function()
     end
 end)
 
--- ===== SHAHED (высота привязана к игроку) =====
+-- ===== SHAHED =====
 local shahedModels = {}
 local function createShaheds()
     if #shahedModels > 0 then return end
